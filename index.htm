@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mandelbrot Fractal</title>
+<style>
+  html, body {
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    touch-action: none;
+    background: #000;
+  }
+  canvas {
+    display: block;
+  }
+</style>
+</head>
+<body>
+<canvas id="fractal"></canvas>
+<script>
+const canvas = document.getElementById('fractal');
+const ctx = canvas.getContext('2d');
+
+let width = canvas.width = window.innerWidth;
+let height = canvas.height = window.innerHeight;
+
+let offsetX = -width/2;
+let offsetY = -height/2;
+let scale = 300; // pixels per unit
+
+let lastTouches = [];
+let isDragging = false;
+let lastTap = 0;
+
+function mandelbrot(c_re, c_im, maxIter) {
+  let z_re = 0, z_im = 0;
+  let n = 0;
+  while (z_re*z_re + z_im*z_im <= 4 && n < maxIter) {
+    let new_re = z_re*z_re - z_im*z_im + c_re;
+    let new_im = 2*z_re*z_im + c_im;
+    z_re = new_re;
+    z_im = new_im;
+    n++;
+  }
+  return n;
+}
+
+function draw() {
+  const img = ctx.createImageData(width, height);
+  const maxIter = 100;
+  for (let px = 0; px < width; px++) {
+    for (let py = 0; py < height; py++) {
+      const x0 = (px + offsetX - width/2)/scale;
+      const y0 = (py + offsetY - height/2)/scale;
+      const n = mandelbrot(x0, y0, maxIter);
+      const idx = (py*width + px)*4;
+      const color = n === maxIter ? 0 : 255 - Math.floor(255*n/maxIter);
+      img.data[idx] = color;
+      img.data[idx+1] = color;
+      img.data[idx+2] = color;
+      img.data[idx+3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+}
+
+// Handle resizing
+window.addEventListener('resize', () => {
+  width = canvas.width = window.innerWidth;
+  height = canvas.height = window.innerHeight;
+  draw();
+});
+
+// Touch handlers
+canvas.addEventListener('touchstart', e => {
+  e.preventDefault();
+  const touches = Array.from(e.touches);
+  lastTouches = touches;
+  isDragging = touches.length === 1;
+
+  // Double-tap detection
+  const now = Date.now();
+  if (touches.length === 1 && (now - lastTap) < 300) {
+    const tapX = touches[0].clientX;
+    const tapY = touches[0].clientY;
+    const zoomFactor = 2;
+
+    // Fractal coordinates of tap
+    const fractalX = (tapX + offsetX - width/2) / scale;
+    const fractalY = (tapY + offsetY - height/2) / scale;
+
+    scale *= zoomFactor;
+
+    // Adjust offsets to keep tap point fixed
+    offsetX = fractalX * scale - (tapX - width/2);
+    offsetY = fractalY * scale - (tapY - height/2);
+
+    draw();
+  }
+  lastTap = now;
+});
+
+canvas.addEventListener('touchmove', e => {
+  e.preventDefault();
+  const touches = Array.from(e.touches);
+
+  if (touches.length === 1 && isDragging) {
+    // single finger drag (reversed)
+    const dx = touches[0].clientX - lastTouches[0].clientX;
+    const dy = touches[0].clientY - lastTouches[0].clientY;
+    offsetX -= dx;
+    offsetY -= dy;
+    lastTouches = touches;
+    draw();
+  } else if (touches.length === 2) {
+    // pinch zoom
+    const dist = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+    const mid = t => ({
+      x: (t[0].clientX + t[1].clientX)/2,
+      y: (t[0].clientY + t[1].clientY)/2
+    });
+
+    const lastDist = dist(lastTouches);
+    const newDist = dist(touches);
+    const zoom = newDist / lastDist;
+
+    const midPoint = mid(touches);
+
+    // Fractal coordinates of midpoint before zoom
+    const fractalX = (midPoint.x + offsetX - width/2) / scale;
+    const fractalY = (midPoint.y + offsetY - height/2) / scale;
+
+    // Apply zoom
+    scale *= zoom;
+
+    // Adjust offsets to keep midpoint fixed
+    offsetX = fractalX * scale - (midPoint.x - width/2);
+    offsetY = fractalY * scale - (midPoint.y - height/2);
+
+    lastTouches = touches;
+    draw();
+  }
+});
+
+draw();
+</script>
+</body>
+</html>
